@@ -250,7 +250,7 @@ class EnemyPacks():
 
         self.phunbaba3_safety_check(bosses_possible)
 
-    def randomize_packs(self, packs, boss_percent, no_phunbaba3 = False):
+    def randomize_packs(self, packs, boss_percent, no_phunbaba3 = False, *, is_wob = None):
         exclude_bosses = []
         if no_phunbaba3 or not self.args.shuffle_random_phunbaba3:
             exclude_bosses += [self.formations.PHUNBABA3]
@@ -269,17 +269,22 @@ class EnemyPacks():
         if self.args.dragon_boss_location != bosses.BossLocations.MIX:
             exclude_bosses += self.formations.ALL_DRAGONS
 
+        random_boss = self.formations.get_random_boss
+        random_normal = self.formations.get_random_normal
+        if is_wob is True:
+            random_boss = self.formations.get_random_wob_boss
+            random_normal = self.formations.get_random_wob_normal
+        elif is_wob is False:
+            random_boss = self.formations.get_random_wor_boss
+            random_normal = self.formations.get_random_wor_normal
+
         import random
         for pack_id in packs:
-            if random.random() < boss_percent:
-                formation = self.formations.get_random_boss(exclude_bosses) # outside of the below for loop, this ensures that there's no variability within fixed encounters within the same seed
-                for formation_index in range(self.packs[pack_id].FORMATION_COUNT):
-                    self.packs[pack_id].formations[formation_index] = formation
-            else:
-                formation = self.formations.get_random_normal() # outside of the below for loop, this ensures that there's no variability within fixed encounters within the same seed
-                for formation_index in range(self.packs[pack_id].FORMATION_COUNT):
-                    # TODO: update get_random_normal to use more of the otherwise unused Fixed encounters
-                    self.packs[pack_id].formations[formation_index] = formation
+            # All slots use the same formation to keep fixed encounters consistent within a seed.
+            formation = random_boss(exclude_bosses) if random.random() < boss_percent else random_normal()
+            pack = self.packs[pack_id]
+            for formation_index in range(pack.FORMATION_COUNT):
+                pack.formations[formation_index] = formation
 
     def chupon_packs(self, packs):
         # Replace all packs with the CHUPON formation
@@ -287,7 +292,7 @@ class EnemyPacks():
             for formation_index in range(self.packs[pack_id].FORMATION_COUNT):
                 self.packs[pack_id].formations[formation_index] = self.formations.CHUPON
 
-    def randomize_fixed(self):
+    def randomize_fixed(self, by_world = False):
         # TODO: assign each check enough unused "packs" to eliminate variability within the same seed
         lete_river = [263, 264] # nautiloid, exocite, pterodon
         imperial_camp = [272, 298, 300, 269, 270] # soldier, dogs, templar/soldier, final 3 battles
@@ -309,29 +314,34 @@ class EnemyPacks():
         self.fixed = lete_river + imperial_camp + doma_wob + phantom_train + serpent_trench + narshe_battle + opera_house + vector
         self.fixed += mine_cart + imperial_base + sealed_cave + burning_house + iaf + floating_continent_escape + owzer_mansion + moogle_defense
 
-        boss_percent = self.args.fixed_encounters_random / 100.0
-
-        # fixed packs which are capable of handling bababreath
-        phunbaba3_safe = imperial_camp + doma_wob + phantom_train + vector + imperial_base + sealed_cave
-        phunbaba3_safe += burning_house + iaf + floating_continent_escape + owzer_mansion
-        self.randomize_packs(phunbaba3_safe, boss_percent)
+        # Fixed packs that can handle Bababreath.
+        wob_phunbaba3_safe = imperial_camp + doma_wob + phantom_train + vector + imperial_base + sealed_cave
+        wob_phunbaba3_safe += burning_house + iaf + floating_continent_escape
+        wob_only = True if by_world else None
+        if by_world:
+            boss_percent = self.args.fixed_encounters_world_random / 100.0
+            self.randomize_packs(wob_phunbaba3_safe, boss_percent, is_wob = True)
+            self.randomize_packs(owzer_mansion, boss_percent, is_wob = False)
+        else:
+            boss_percent = self.args.fixed_encounters_random / 100.0
+            self.randomize_packs(wob_phunbaba3_safe + owzer_mansion, boss_percent)
 
         # for some reason, losing the party leader here makes the raft move very slowly after the battle
-        self.randomize_packs(lete_river, boss_percent, no_phunbaba3 = True)
+        self.randomize_packs(lete_river, boss_percent, no_phunbaba3 = True, is_wob = wob_only)
 
         # bababreath on party leader before the caves causes party to be invisible on entry
         # it also happens if first fight phunbaba3 and then another non-phunbaba3 battle before the cave
-        self.randomize_packs(serpent_trench, boss_percent, no_phunbaba3 = True)
+        self.randomize_packs(serpent_trench, boss_percent, no_phunbaba3 = True, is_wob = wob_only)
 
         # special event instead of game over (move to save point and try again)
-        self.randomize_packs(narshe_battle, boss_percent, no_phunbaba3 = True)
-        self.randomize_packs(moogle_defense, boss_percent, no_phunbaba3 = True)
+        self.randomize_packs(narshe_battle, boss_percent, no_phunbaba3 = True, is_wob = wob_only)
+        self.randomize_packs(moogle_defense, boss_percent, no_phunbaba3 = True, is_wob = wob_only)
 
         # special game over event does not refresh objects/party leader
-        self.randomize_packs(opera_house, boss_percent, no_phunbaba3 = True)
+        self.randomize_packs(opera_house, boss_percent, no_phunbaba3 = True, is_wob = wob_only)
 
         # same issue as replacing number 128 with phunbaba3 (removed party member reappears in party after mine cart ride)
-        self.randomize_packs(mine_cart, boss_percent, no_phunbaba3 = True)
+        self.randomize_packs(mine_cart, boss_percent, no_phunbaba3 = True, is_wob = wob_only)
 
     def _update_names(self):
         # generate names based on formations and enemies
@@ -412,8 +422,10 @@ class EnemyPacks():
 
         self.pad_enemy_packs() # keep this before randomized_fixed, as this pads with normal enemies, whereas that may add bosses
 
-        if not self.args.fixed_encounters_original:
+        if self.args.fixed_encounters_random is not None:
             self.randomize_fixed()
+        elif self.args.fixed_encounters_world_random is not None:
+            self.randomize_fixed(by_world = True)
 
         if not self.args.random_encounters_original:
             # if shuffled/randomized encounters, need to remove extra formations from floating continent
