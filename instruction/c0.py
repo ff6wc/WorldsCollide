@@ -205,17 +205,28 @@ def _esper_found_mod():
     return space.start_address
 esper_found = _esper_found_mod()
 
+STARTING_CHARACTER = 0x80 # recruit_character argument bit: a member of the starting party
 def _recruit_character_mod():
     import data.event_word as event_word
     characters_available_address = event_word.address(event_word.CHARACTERS_AVAILABLE)
 
-    space = Allocate(Bank.C0, 43, "c0 recruit_character")
+    # the character argument's high bit (STARTING_CHARACTER) marks a member of the starting
+    # party: -sal only averages the levels of characters recruited after it, so the starting
+    # party keep the levels they were given (which differ from each other with -stlr)
+    space = Allocate(Bank.C0, 51, "c0 recruit_character")
     if args.start_average_level:
         # set level to average before recruiting character so new character not included in average
         space.write(
             asm.LDA(0xeb, asm.DIR),                 # a = character argument
+            asm.BMI("STARTING_CHARACTER"),
             asm.JSR(average_level, asm.ABS),
+            "STARTING_CHARACTER",
         )
+    space.write(
+        asm.LDA(0xeb, asm.DIR),
+        asm.AND(~STARTING_CHARACTER & 0xff, asm.IMM8),
+        asm.STA(0xeb, asm.DIR),                     # character argument without the starting party bit
+    )
     space.write(
         asm.TDC(),
         asm.LDA(0xeb, asm.DIR),                     # a = character argument

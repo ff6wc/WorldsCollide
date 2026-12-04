@@ -131,7 +131,7 @@ class Start(Event):
                 character = reward.id
                 src += [
                     field.CreateEntity(character),
-                    field.RecruitCharacter(character),
+                    field.RecruitStartingCharacter(character),
                     field.AddCharacterToParty(character, 1),
                 ]
 
