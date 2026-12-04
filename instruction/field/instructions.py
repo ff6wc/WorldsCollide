@@ -63,6 +63,13 @@ def RecruitAndSelectParty(character):
     from instruction.field.functions import REFRESH_CHARACTERS_AND_SELECT_PARTY
     return RecruitCharacter(character), Call(REFRESH_CHARACTERS_AND_SELECT_PARTY)
 
+def RecruitStartingCharacter(character):
+    # recruit a member of the starting party: its level is left as it is (-sal averages the
+    # levels of characters recruited later only)
+    from instruction.field.custom import RecruitCharacter
+    from instruction.c0 import STARTING_CHARACTER
+    return RecruitCharacter(character | STARTING_CHARACTER)
+
 class SetParty(_Instruction):
     def __init__(self, party):
         super().__init__(0x46, party)

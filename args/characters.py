@@ -5,14 +5,15 @@ def parse(parser):
     characters = parser.add_argument_group("Characters")
 
     characters.add_argument("-sal", "--start-average-level", action = "store_true",
-                            help = "Recruited characters start at the average character level")
+                            help = "Characters recruited after the starting party start at the average character level")
     start_level = characters.add_mutually_exclusive_group()
     start_level.add_argument("-stl", "--start-level", default = 3, type = int, choices = range(3, 100), metavar = "COUNT",
                             help = "Start game at level %(metavar)s.")
     start_level.add_argument("-stlr", "--start-level-random", default = None, type = int, nargs = 2,
                             metavar = ("MIN", "MAX"), choices = range(3, 100),
                             help = "Each character starts at a random level between MIN and MAX (inclusive). "
-                                   "With -sal, recruits are still raised to the party's average level if it is higher")
+                                   "With -sal, characters recruited after the starting party are still raised to the "
+                                   "party's average level if it is higher")
     characters.add_argument("-sn", "--start-naked", action = "store_true",
                             help = "Recruited characters start with no equipment")
     characters.add_argument("-eu", "--equipable-umaro", action = "store_true",
