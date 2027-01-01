@@ -231,14 +231,28 @@ class Shops():
     TRACK_PTR_TABLE_SNES  = 0xc00000 + TRACK_PTR_TABLE_START
 
     # Save RAM regions for limited inventory tracking bytes (1 byte per shop, 8 item slots as bits).
-    # Non-contiguous regions of unused SRAM, totalling 103 bytes (enough for all 86 shops).
+    # Non-contiguous regions of unused SRAM, totalling 88 bytes (enough for all 86 shops).
     SRAM_REGIONS = [
-        (0x1CF8, 0x1D27),   # SwdTech names (unused in English version), 48 bytes
-        (0x1DC9, 0x1DCE),   # Unused battle variable bytes, 6 bytes
-        (0x1DD6, 0x1DDC),   # Unused battle variable bytes, 7 bytes
+        (0x1CFA, 0x1D27),   # SwdTech names (unused in English version), 46 bytes
         (0x1E1D, 0x1E3F),   # Previously used SLI range, 35 bytes
         (0x1FF7, 0x1FFD),   # Unused bit range before checksum, 7 bytes
     ]
+    # SRAM that looks unused but is not, and must never hold a shop's tracking byte:
+    #   $1CF8-$1CF9  the character whose espers the skills menu is showing
+    #                (data/espers_asm.py equipable_mod: written 8 bit, read 16 bit)
+    #   $1DC9-$1DDC  the battle's event bytes, copied to $3EB4-$3EC7 as every battle starts and
+    #                back as it ends (C2/2437, C2/49D7): enemy script variables 4-23, formation
+    #                interchanges ($1DCE-$1DCF), the boss and dragon defeated bits
+    #                ($1DD6-$1DDB, data/battle_bit.py)
+    SRAM_RESERVED = [
+        (0x1CF8, 0x1CF9),
+        (0x1DC9, 0x1DDC),
+    ]
+    for _start, _end in SRAM_REGIONS:
+        for _reserved_start, _reserved_end in SRAM_RESERVED:
+            assert _end < _reserved_start or _start > _reserved_end, "shop tracking bytes in SRAM that is in use"
+    assert sum(_end - _start + 1 for _start, _end in SRAM_REGIONS) >= SHOP_COUNT
+
 
     # Basic healing items: larger packs (3-10)
     BASIC_HEALING = {
