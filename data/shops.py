@@ -230,29 +230,71 @@ class Shops():
     PACK_SIZE_TABLE_SNES  = 0xc00000 + PACK_SIZE_TABLE_START
     TRACK_PTR_TABLE_SNES  = 0xc00000 + TRACK_PTR_TABLE_START
 
-    # Save RAM regions for limited inventory tracking bytes (1 byte per shop, 8 item slots as bits).
-    # Non-contiguous regions of unused SRAM, totalling 88 bytes (enough for all 86 shops).
+    # ---------------------------------------------------------------------------------------
+    # Save RAM for limited inventory (-sli) tracking: one byte per shop, a bit per item slot
+    # (set = that slot's pack has been bought). A shop's byte is the n-th byte of SRAM_REGIONS,
+    # n being its place among the limited shops in order of id; the tracking pointer table
+    # (TRACK_PTR_TABLE_START) holds the address for each shop. New games zero every byte of
+    # these regions (enable_limited_shops).
+    #
+    # The regions, and what the game has there:
+    #   $1CFA-$1D27  46 bytes  the SwdTech names, which only the Japanese game lets the player
+    #                          change. The English game writes the defaults there as a new game
+    #                          starts (C0/BDE4) and never reads them
+    #   $1E1D-$1E3F  35 bytes  nothing: the gap between the Veldt's formations met
+    #                          ($1DDD-$1E1C) and the treasure chests opened ($1E40-$1E6F). The
+    #                          chests' zeroing loop at C0/BB18 is extended down to cover it
+    #   $1FF7-$1FFD   7 bytes  nothing: the last bytes before the save's checksum ($1FFE)
+    # 88 bytes for the 86 shops of the rom.
+    #
+    # SRAM next to them that looks unused and is not (SRAM_RESERVED, asserted below):
+    #   $1CF8-$1CF9  the character whose espers the skills menu is showing: written (8 bit) and
+    #                read (16 bit) by data/espers_asm.py equipable_mod, in every seed
+    #   $1DC9-$1DDC  the battle's event bytes: copied to $3EB4-$3EC7 as every battle starts
+    #                (C2/2437) and back as it ends (C2/49D7). They are enemy script variables
+    #                4-23, and the "battle bits" of the event commands B7/B8/B9, numbered from
+    #                $1DC9 (data/battle_bit.py). Byte by byte:
+    #       $1DC9-$1DCD  nothing in the game or here (enemy script variables 4-8: a custom
+    #                    enemy script that keeps state between battles would use them)
+    #       $1DCE-$1DCF  the game: which formation interchanges are enabled ($3EB9, C2/30E8);
+    #                    M-TekArmor's script (variable 9)
+    #       $1DD0        the game's battle bits $38-$3A. Here: battle_bit.DOUBLE_MORPH_DURATION
+    #                    (event/mobliz_wor.py)
+    #       $1DD1        the game's battle bits $40-$47. Here: battle_bit.PARTY_ANNIHILATED
+    #                    (event/coliseum.py), ENABLE_MORPH_COMMAND (event/zozo.py),
+    #                    MAGIC_POINTS_AFTER_BATTLE (event/start.py), RAN_AWAY
+    #                    (event/free_heals.py)
+    #       $1DD2        the game's battle bits $48-$4D. Here: battle_bit.DEFEATED_DOOM_GAZE
+    #                    (event/doom_gaze.py, event/airship.py, data/enemy_scripts.py
+    #                    doom_gaze_event_bit_mod); Gau already recruited (event/veldt.py, as $3EBD)
+    #       $1DD3-$1DD4  the game: Doom Gaze's HP ($3EBE)
+    #       $1DD5        the game: battles fought with the Cursed Shield ($3EC0,
+    #                    data/items_asm.py)
+    #       $1DD6-$1DDB  here: the boss and dragon defeated bits, 40 + 8 from
+    #                    battle_bit.BOSS_DEFEATED_START (data/battle_bit.py), set by
+    #                    battle/check_dragon_boss.py and read by the objectives' conditions
+    #                    (constants/objectives/condition_bits.py). Nothing in the game
+    #       $1DDC        nothing in the game or here
+    # Tracking bytes were once assigned in $1DC9-$1DCE, $1DD6-$1DDC and $1CF8-$1CF9: buying
+    # in those shops set boss and dragon bits (and defeating them emptied the shops), enabled
+    # formation interchanges, and broke the esper menu's equip check.
+    # Before claiming more SRAM: look for the address in the game's code, in every enemy
+    # script's variables, in the event scripts' bits, and in this codebase (as $1Dxx and, for
+    # the battle block, as $3EB4 + offset).
+    # ---------------------------------------------------------------------------------------
     SRAM_REGIONS = [
         (0x1CFA, 0x1D27),   # SwdTech names (unused in English version), 46 bytes
-        (0x1E1D, 0x1E3F),   # Previously used SLI range, 35 bytes
-        (0x1FF7, 0x1FFD),   # Unused bit range before checksum, 7 bytes
+        (0x1E1D, 0x1E3F),   # Unused, between the Veldt's formations and the chests, 35 bytes
+        (0x1FF7, 0x1FFD),   # Unused, before the checksum, 7 bytes
     ]
-    # SRAM that looks unused but is not, and must never hold a shop's tracking byte:
-    #   $1CF8-$1CF9  the character whose espers the skills menu is showing
-    #                (data/espers_asm.py equipable_mod: written 8 bit, read 16 bit)
-    #   $1DC9-$1DDC  the battle's event bytes, copied to $3EB4-$3EC7 as every battle starts and
-    #                back as it ends (C2/2437, C2/49D7): enemy script variables 4-23, formation
-    #                interchanges ($1DCE-$1DCF), the boss and dragon defeated bits
-    #                ($1DD6-$1DDB, data/battle_bit.py)
     SRAM_RESERVED = [
-        (0x1CF8, 0x1CF9),
-        (0x1DC9, 0x1DDC),
+        (0x1CF8, 0x1CF9),   # the esper menu's character
+        (0x1DC9, 0x1DDC),   # the battle's event bytes
     ]
     for _start, _end in SRAM_REGIONS:
         for _reserved_start, _reserved_end in SRAM_RESERVED:
             assert _end < _reserved_start or _start > _reserved_end, "shop tracking bytes in SRAM that is in use"
     assert sum(_end - _start + 1 for _start, _end in SRAM_REGIONS) >= SHOP_COUNT
-
 
     # Basic healing items: larger packs (3-10)
     BASIC_HEALING = {
